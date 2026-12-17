@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>My Camera App - Domain Expansion</title>
+  <title>Domain Expansion</title>
 
   <!-- Load MediaPipe Hands & Drawing Tools -->
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
@@ -64,7 +64,6 @@
       z-index: 10;
     }
 
-    /* Changes the text glow to red when 🙏 is active */
     #domainText.red-glow {
       text-shadow: 0 0 20px #ef4444, 0 0 40px #991b1b;
     }
@@ -123,12 +122,10 @@
     const container = document.getElementById('container');
     const domainText = document.getElementById('domainText');
 
-    // Helper function to measure distance between two hand points
     function getDistance(p1, p2) {
       return Math.hypot(p1.x - p2.x, p1.y - p2.y);
     }
 
-    // Detects crossed index and middle fingers (🤞)
     function isCrossedFingers(landmarks) {
       const indexUp = landmarks[8].y < landmarks[6].y;
       const middleUp = landmarks[12].y < landmarks[10].y;
@@ -142,11 +139,9 @@
       return indexUp && middleUp && ringDown && pinkyDown && fingersClose;
     }
 
-    // Detects two hands pressed together (🙏)
     function isHandsTogether(hand1, hand2) {
       const handScale = getDistance(hand1[0], hand1[9]);
 
-      // Compare distance between wrists (0), palms (9), and middle fingertips (12)
       const wristDist = getDistance(hand1[0], hand2[0]);
       const palmDist = getDistance(hand1[9], hand2[9]);
       const tipDist = getDistance(hand1[12], hand2[12]);
@@ -158,60 +153,106 @@
       );
     }
 
-    const hands = new Hands({
-      locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
-    });
-
-    hands.setOptions({
-      maxNumHands: 2,
-      modelComplexity: 1,
-      minDetectionConfidence: 0.5,
-      minTrackingConfidence: 0.5
-    });
-
-    hands.onResults((results) => {
-      if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
-        canvas.width = video.videoWidth;
-        canvas.height = video.videoHeight;
+    // Attach the button click FIRST so nothing can block it
+    startBtn.addEventListener('click', function() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        alert("Your browser does not support camera access.");
+        return;
       }
 
-      ctx.save();
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      navigator.mediaDevices.getUserMedia({ video: true })
+        .then(function(stream) {
+          video.srcObject = stream;
+          container.style.display = 'block';
+          startBtn.style.display = 'none';
 
-      let blueTriggered = false;
-      let redTriggered = false;
+          // Initialize hand tracking safely after the camera starts
+          try {
+            const hands = new Hands({
+              locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+            });
 
-      if (results.multiHandLandmarks) {
-        // Check for 🙏 when both hands are visible
-        if (results.multiHandLandmarks.length === 2) {
-          if (isHandsTogether(results.multiHandLandmarks[0], results.multiHandLandmarks[1])) {
-            redTriggered = true;
+            hands.setOptions({
+              maxNumHands: 2,
+              modelComplexity: 1,
+              minDetectionConfidence: 0.5,
+              minTrackingConfidence: 0.5
+            });
+
+            hands.onResults((results) => {
+              if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
+                canvas.width = video.videoWidth;
+                canvas.height = video.videoHeight;
+              }
+
+              ctx.save();
+              ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+              let blueTriggered = false;
+              let redTriggered = false;
+
+              if (results.multiHandLandmarks) {
+                if (results.multiHandLandmarks.length === 2) {
+                  if (isHandsTogether(results.multiHandLandmarks[0], results.multiHandLandmarks[1])) {
+                    redTriggered = true;
+                  }
+                }
+
+                for (const landmarks of results.multiHandLandmarks) {
+                  drawConnectors(ctx, landmarks, HAND_CONNECTIONS, {
+                    color: '#38bdf8',
+                    lineWidth: 4
+                  });
+                  drawLandmarks(ctx, landmarks, {
+                    color: '#0284c7',
+                    lineWidth: 2,
+                    radius: 4
+                  });
+
+                  if (isCrossedFingers(landmarks)) {
+                    blueTriggered = true;
+                  }
+                }
+              }
+
+              document.body.classList.remove('domain-blue', 'domain-red');
+              domainText.classList.remove('red-glow');
+
+              if (redTriggered) {
+                document.body.classList.add('domain-red');
+                domainText.classList.add('red-glow');
+                domainText.style.display = 'block';
+              } else if (blueTriggered) {
+                document.body.classList.add('domain-blue');
+                domainText.style.display = 'block';
+              } else {
+                domainText.style.display = 'none';
+              }
+
+              ctx.restore();
+            });
+
+            async function detectHands() {
+              if (video.readyState >= 2) {
+                await hands.send({ image: video });
+              }
+              requestAnimationFrame(detectHands);
+            }
+
+            video.onloadedmetadata = () => {
+              detectHands();
+            };
+          } catch (err) {
+            console.error("Hand tracking failed to load: ", err);
+            alert("Camera started, but hand tracking couldn't load: " + err.message);
           }
-        }
+        })
+        .catch(function(error) {
+          console.error("Camera error: ", error);
+          alert("Could not access the camera. Make sure you clicked 'Allow'!");
+        });
+    });
+  </script>
 
-        for (const landmarks of results.multiHandLandmarks) {
-          // Draw the medium light blue connecting lines (bones)
-          drawConnectors(ctx, landmarks, HAND_CONNECTIONS, {
-            color: '#38bdf8',
-            lineWidth: 4
-          });
-          // Draw the darker blue dots (joints)
-          drawLandmarks(ctx, landmarks, {
-            color: '#0284c7',
-            lineWidth: 2,
-            radius: 4
-          });
-
-          if (isCrossedFingers(landmarks)) {
-            blueTriggered = true;
-          }
-        }
-      }
-
-      // Reset classes first
-      document.body.classList.remove('domain-blue', 'domain-red');
-      domainText.classList.remove('red-glow');
-
-      // Apply the active Domain Expansion effect
-      if (redTriggered) {
-        document.body.classList.add('domain-red');
+</body>
+</html>
