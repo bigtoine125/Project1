@@ -8,41 +8,61 @@
     body {
       margin: 0;
       display: flex;
+      flex-direction: column;
       justify-content: center;
       align-items: center;
       height: 100vh;
       background-color: #111;
+      font-family: sans-serif;
     }
     video {
+      display: none; /* Hidden until the button is clicked */
       width: 90%;
       max-width: 800px;
       border-radius: 12px;
-      /* Mirrors the video so it feels natural like a selfie camera */
       transform: scaleX(-1);
       box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    }
+    button {
+      padding: 15px 30px;
+      font-size: 18px;
+      font-weight: bold;
+      color: white;
+      background-color: #007bff;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    button:hover {
+      background-color: #0056b3;
     }
   </style>
 </head>
 <body>
 
+  <button id="startBtn">Start Camera</button>
   <video id="camera" autoplay playsinline></video>
 
   <script>
     const video = document.getElementById('camera');
+    const startBtn = document.getElementById('startBtn');
 
-    // Request access to the user's camera
-    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-      navigator.mediaDevices.getUserMedia({ video: true })
-        .then(function(stream) {
-          video.srcObject = stream;
-        })
-        .catch(function(error) {
-          console.error("Camera error: ", error);
-          alert("Could not access the camera. Make sure you clicked 'Allow'!");
-        });
-    } else {
-      alert("Your browser does not support camera access.");
-    }
+    startBtn.addEventListener('click', function() {
+      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+        navigator.mediaDevices.getUserMedia({ video: true })
+          .then(function(stream) {
+            video.srcObject = stream;
+            video.style.display = 'block';    // Show the video
+            startBtn.style.display = 'none';  // Hide the button
+          })
+          .catch(function(error) {
+            console.error("Camera error: ", error);
+            alert("Could not access the camera. Make sure you clicked 'Allow'!");
+          });
+      } else {
+        alert("Your browser does not support camera access.");
+      }
+    });
   </script>
 
 </body>
