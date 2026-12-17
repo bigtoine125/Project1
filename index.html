@@ -1,182 +1,49 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Hand Tracking</title>
-    <style>
-        body {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            min-height: 100vh;
-            margin: 0;
-            background-color: #121212;
-            color: white;
-            font-family: sans-serif;
-        }
-        .container {
-            position: relative;
-            width: 90%;
-            max-width: 640px;
-        }
-        video, canvas {
-            width: 100%;
-            border-radius: 12px;
-            transform: scaleX(-1);
-        }
-        video {
-            background: #000;
-            display: block;
-        }
-        canvas {
-            position: absolute;
-            top: 0;
-            left: 0;
-            pointer-events: none;
-        }
-        #status {
-            margin-top: 15px;
-            font-size: 22px;
-            font-weight: bold;
-            color: #58a6ff;
-            text-align: center;
-            min-height: 30px;
-        }
-        button {
-            margin-top: 20px;
-            padding: 12px 24px;
-            font-size: 16px;
-            cursor: pointer;
-            border: none;
-            border-radius: 8px;
-            background-color: #2ea44f;
-            color: white;
-        }
-        button:disabled {
-            background-color: #555;
-            cursor: not-allowed;
-        }
-    </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Camera App</title>
+  <style>
+    body {
+      margin: 0;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      background-color: #111;
+    }
+    video {
+      width: 90%;
+      max-width: 800px;
+      border-radius: 12px;
+      /* Mirrors the video so it feels natural like a selfie camera */
+      transform: scaleX(-1);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    }
+  </style>
 </head>
 <body>
 
-    <div class="container">
-        <video id="camera" autoplay playsinline></video>
-        <canvas id="output"></canvas>
-    </div>
-    <div id="status">Loading AI Model...</div>
-    <button id="start-btn" disabled>Start Camera</button>
+  <video id="camera" autoplay playsinline></video>
 
-    <script type="module">
-        import { HandLandmarker, FilesetResolver, DrawingUtils } from "https://jsdelivr.net";
+  <script>
+    const video = document.getElementById('camera');
 
-        const video = document.getElementById('camera');
-        const canvas = document.getElementById('output');
-        const ctx = canvas.getContext('2d');
-        const drawingUtils = new DrawingUtils(ctx);
-        const startBtn = document.getElementById('start-btn');
-        const statusText = document.getElementById('status');
-
-        let handLandmarker;
-        let lastVideoTime = -1;
-        let prevX = null;
-        let prevY = null;
-
-        async function initModel() {
-            try {
-                const vision = await FilesetResolver.forVisionTasks(
-                    "https://jsdelivr.net"
-                );
-                
-                handLandmarker = await HandLandmarker.createFromOptions(vision, {
-                    baseOptions: {
-                        modelAssetPath: "https://googleapis.com",
-                        delegate: "GPU"
-                    },
-                    runningMode: "VIDEO",
-                    numHands: 2
-                });
-
-                statusText.innerText = "Model ready! Click Start Camera.";
-                startBtn.disabled = false;
-            } catch (err) {
-                statusText.style.color = "#ff7b72";
-                statusText.innerText = "Error loading AI model: " + err.message;
-                console.error(err);
-            }
-        }
-        initModel();
-
-        startBtn.addEventListener('click', async () => {
-            try {
-                const stream = await navigator.mediaDevices.getUserMedia({ 
-                    video: { width: 640, height: 480 }, 
-                    audio: false 
-                });
-                video.srcObject = stream;
-                startBtn.style.display = 'none';
-                statusText.innerText = "Show your hand to the camera";
-                video.addEventListener('loadeddata', predictWebcam);
-            } catch (err) {
-                alert("Could not access camera: " + err.message);
-            }
+    // Request access to the user's camera
+    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+      navigator.mediaDevices.getUserMedia({ video: true })
+        .then(function(stream) {
+          video.srcObject = stream;
+        })
+        .catch(function(error) {
+          console.error("Camera error: ", error);
+          alert("Could not access the camera. Make sure you clicked 'Allow'!");
         });
+    } else {
+      alert("Your browser does not support camera access.");
+    }
+  </script>
 
-        async function predictWebcam() {
-            if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
-                canvas.width = video.videoWidth;
-                canvas.height = video.videoHeight;
-            }
-
-            if (lastVideoTime !== video.currentTime) {
-                lastVideoTime = video.currentTime;
-                const results = handLandmarker.detectForVideo(video, performance.now());
-
-                ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-                if (results.landmarks && results.landmarks.length > 0) {
-                    for (const landmarks of results.landmarks) {
-                        drawingUtils.drawConnectors(landmarks, HandLandmarker.HAND_CONNECTIONS, {
-                            color: "#00FF00",
-                            lineWidth: 3
-                        });
-                        drawingUtils.drawLandmarks(landmarks, {
-                            color: "#FF0000",
-                            lineWidth: 1,
-                            radius: 4
-                        });
-
-                        const indexTip = landmarks[8];
-                        trackMovement(indexTip.x, indexTip.y);
-                    }
-                } else {
-                    statusText.innerText = "No hand detected";
-                    prevX = null;
-                    prevY = null;
-                }
-            }
-            requestAnimationFrame(predictWebcam);
-        }
-
-        function trackMovement(x, y) {
-            if (prevX !== null && prevY !== null) {
-                const dx = x - prevX;
-                const dy = y - prevY;
-                const threshold = 0.025;
-
-                if (Math.abs(dx) > threshold || Math.abs(dy) > threshold) {
-                    if (Math.abs(dx) > Math.abs(dy)) {
-                        statusText.innerText = dx > 0 ? "Moving Left ⬅️" : "Moving Right ➡️";
-                    } else {
-                        statusText.innerText = dy > 0 ? "Moving Down ⬇️" : "Moving Up ⬆️";
-                    }
-                }
-            }
-            prevX = x;
-            prevY = y;
-        }
-    </script>
 </body>
 </html>
