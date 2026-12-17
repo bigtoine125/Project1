@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>My Camera App - Hand Tracking</title>
+  <title>My Camera App - Domain Expansion</title>
 
   <!-- Load MediaPipe Hands & Drawing Tools -->
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
@@ -14,13 +14,40 @@
       margin: 0;
       display: flex;
       flex-direction: column;
-      justify-content: flex-end; /* Pushes everything to the bottom */
+      justify-content: flex-end;
       align-items: center;
       height: 100vh;
-      padding-bottom: 30px;      /* Space from the bottom edge */
+      padding-bottom: 30px;
       box-sizing: border-box;
       background-color: #111;
       font-family: sans-serif;
+      transition: background-color 0.2s ease;
+    }
+
+    /* Active effect: Blue screen with black & white flash */
+    body.domain-active {
+      animation: domainFlash 0.6s infinite;
+    }
+
+    @keyframes domainFlash {
+      0%   { background-color: #0284c7; }
+      25%  { background-color: #000000; }
+      40%  { background-color: #ffffff; }
+      60%  { background-color: #0284c7; }
+      85%  { background-color: #000000; }
+      100% { background-color: #0284c7; }
+    }
+
+    #domainText {
+      display: none;
+      color: #ffffff;
+      font-size: 3rem;
+      font-weight: 900;
+      letter-spacing: 3px;
+      margin-bottom: 20px;
+      text-shadow: 0 0 20px #38bdf8, 0 0 40px #0284c7;
+      text-align: center;
+      z-index: 10;
     }
 
     .camera-container {
@@ -61,6 +88,7 @@
 </head>
 <body>
 
+  <div id="domainText">DOMAIN EXPANSION!!</div>
   <button id="startBtn">Start Camera</button>
 
   <div class="camera-container" id="container">
@@ -74,6 +102,30 @@
     const ctx = canvas.getContext('2d');
     const startBtn = document.getElementById('startBtn');
     const container = document.getElementById('container');
+    const domainText = document.getElementById('domainText');
+
+    // Helper function to measure distance between two hand points
+    function getDistance(p1, p2) {
+      return Math.hypot(p1.x - p2.x, p1.y - p2.y);
+    }
+
+    // Detects crossed index and middle fingers (🤞)
+    function isCrossedFingers(landmarks) {
+      // Index (tip 8, knuckle 6) and Middle (tip 12, knuckle 10) are UP
+      const indexUp = landmarks[8].y < landmarks[6].y;
+      const middleUp = landmarks[12].y < landmarks[10].y;
+
+      // Ring (tip 16, knuckle 14) and Pinky (tip 20, knuckle 18) are DOWN
+      const ringDown = landmarks[16].y > landmarks[14].y;
+      const pinkyDown = landmarks[20].y > landmarks[18].y;
+
+      // Index tip and middle tip are very close together (crossed)
+      const tipDistance = getDistance(landmarks[8], landmarks[12]);
+      const handScale = getDistance(landmarks[0], landmarks[9]); // Wrist to middle base
+      const fingersClose = tipDistance < handScale * 0.25;
+
+      return indexUp && middleUp && ringDown && pinkyDown && fingersClose;
+    }
 
     const hands = new Hands({
       locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
@@ -95,6 +147,8 @@
       ctx.save();
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
+      let domainTriggered = false;
+
       if (results.multiHandLandmarks) {
         for (const landmarks of results.multiHandLandmarks) {
           // Draw the medium light blue connecting lines (bones)
@@ -108,8 +162,22 @@
             lineWidth: 2,
             radius: 4
           });
+
+          if (isCrossedFingers(landmarks)) {
+            domainTriggered = true;
+          }
         }
       }
+
+      // Trigger or stop the Domain Expansion effect
+      if (domainTriggered) {
+        document.body.classList.add('domain-active');
+        domainText.style.display = 'block';
+      } else {
+        document.body.classList.remove('domain-active');
+        domainText.style.display = 'none';
+      }
+
       ctx.restore();
     });
 
