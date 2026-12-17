@@ -12,15 +12,16 @@
       justify-content: flex-end; /* Pushes everything to the bottom */
       align-items: center;
       height: 100vh;
-      padding-bottom: 30px;      /* Space between the camera and the bottom edge */
+      padding-bottom: 30px;      /* Space from the bottom edge */
       box-sizing: border-box;
       background-color: #111;
       font-family: sans-serif;
     }
     video {
       display: none;
-      width: 300px;              /* Smaller size (change this number to adjust) */
-      max-width: 90%;            /* Keeps it from overflowing on small screens */
+      width: 60%;                /* Covers a bit more than half the screen width */
+      max-height: 60vh;          /* Keeps it from taking up more than 60% of the height */
+      object-fit: cover;         /* Prevents stretching */
       border-radius: 12px;
       transform: scaleX(-1);
       box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
