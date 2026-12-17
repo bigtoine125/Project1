@@ -3,7 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>My Camera App</title>
+  <title>My Camera App - Hand Tracking</title>
+
+  <!-- Load MediaPipe Hands & Drawing Tools -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+
   <style>
     body {
       margin: 0;
@@ -17,15 +22,28 @@
       background-color: #111;
       font-family: sans-serif;
     }
-    video {
-      display: none;
-      width: 40%;                /* Covers a bit more than half the screen width */
-      max-height: 60vh;          /* Keeps it from taking up more than 60% of the height */
-      object-fit: cover;         /* Prevents stretching */
+
+    /* Container holds both the video and the skeleton canvas in the exact same spot */
+    .camera-container {
+      display: none;             /* Hidden until button is clicked */
+      position: relative;
+      width: 40%;                /* Your preferred width */
+      height: 60vh;              /* Your preferred height */
       border-radius: 12px;
-      transform: scaleX(-1);
+      overflow: hidden;
       box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
     }
+
+    video, canvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;         /* Crops sides neatly without stretching */
+      transform: scaleX(-1);     /* Mirrors both the video and the skeleton */
+    }
+
     button {
       padding: 15px 30px;
       font-size: 18px;
@@ -36,6 +54,7 @@
       border-radius: 8px;
       cursor: pointer;
     }
+
     button:hover {
       background-color: #0056b3;
     }
@@ -44,19 +63,80 @@
 <body>
 
   <button id="startBtn">Start Camera</button>
-  <video id="camera" autoplay playsinline></video>
+
+  <div class="camera-container" id="container">
+    <video id="camera" autoplay playsinline></video>
+    <canvas id="overlay"></canvas>
+  </div>
 
   <script>
     const video = document.getElementById('camera');
+    const canvas = document.getElementById('overlay');
+    const ctx = canvas.getContext('2d');
     const startBtn = document.getElementById('startBtn');
+    const container = document.getElementById('container');
 
+    // Set up MediaPipe Hands
+    const hands = new Hands({
+      locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+    });
+
+    hands.setOptions({
+      maxNumHands: 2,             // Track up to 2 hands at once
+      modelComplexity: 1,
+      minDetectionConfidence: 0.5,
+      minTrackingConfidence: 0.5
+    });
+
+    // Draw the skeleton whenever hands are detected
+    hands.onResults((results) => {
+      // Match canvas resolution to the video feed
+      if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+      }
+
+      // Clear previous frame's drawings
+      ctx.save();
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      if (results.multiHandLandmarks) {
+        for (const landmarks of results.multiHandLandmarks) {
+          // Draw the green connecting lines (bones)
+          drawConnectors(ctx, landmarks, HAND_CONNECTIONS, {
+            color: '#00FF00',
+            lineWidth: 4
+          });
+          // Draw the red dots (joints)
+          drawLandmarks(ctx, landmarks, {
+            color: '#FF0000',
+            lineWidth: 2,
+            radius: 4
+          });
+        }
+      }
+      ctx.restore();
+    });
+
+    // Loop to send each video frame to the hand tracker
+    async function detectHands() {
+      if (video.readyState >= 2) {
+        await hands.send({ image: video });
+      }
+      requestAnimationFrame(detectHands);
+    }
+
+    // Start camera & tracking on button click
     startBtn.addEventListener('click', function() {
       if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
         navigator.mediaDevices.getUserMedia({ video: true })
           .then(function(stream) {
             video.srcObject = stream;
-            video.style.display = 'block';
+            container.style.display = 'block';
             startBtn.style.display = 'none';
+            video.onloadedmetadata = () => {
+              detectHands();
+            };
           })
           .catch(function(error) {
             console.error("Camera error: ", error);
