@@ -23,12 +23,11 @@
       font-family: sans-serif;
     }
 
-    /* Container holds both the video and the skeleton canvas in the exact same spot */
     .camera-container {
-      display: none;             /* Hidden until button is clicked */
+      display: none;
       position: relative;
-      width: 40%;                /* Your preferred width */
-      height: 60vh;              /* Your preferred height */
+      width: 40%;
+      height: 60vh;
       border-radius: 12px;
       overflow: hidden;
       box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
@@ -40,8 +39,8 @@
       left: 0;
       width: 100%;
       height: 100%;
-      object-fit: cover;         /* Crops sides neatly without stretching */
-      transform: scaleX(-1);     /* Mirrors both the video and the skeleton */
+      object-fit: cover;
+      transform: scaleX(-1);
     }
 
     button {
@@ -76,40 +75,36 @@
     const startBtn = document.getElementById('startBtn');
     const container = document.getElementById('container');
 
-    // Set up MediaPipe Hands
     const hands = new Hands({
       locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
     });
 
     hands.setOptions({
-      maxNumHands: 2,             // Track up to 2 hands at once
+      maxNumHands: 2,
       modelComplexity: 1,
       minDetectionConfidence: 0.5,
       minTrackingConfidence: 0.5
     });
 
-    // Draw the skeleton whenever hands are detected
     hands.onResults((results) => {
-      // Match canvas resolution to the video feed
       if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
         canvas.width = video.videoWidth;
         canvas.height = video.videoHeight;
       }
 
-      // Clear previous frame's drawings
       ctx.save();
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
       if (results.multiHandLandmarks) {
         for (const landmarks of results.multiHandLandmarks) {
-          // Draw the green connecting lines (bones)
+          // Draw the medium light blue connecting lines (bones)
           drawConnectors(ctx, landmarks, HAND_CONNECTIONS, {
-            color: '#00FF00',
+            color: '#38bdf8',
             lineWidth: 4
           });
-          // Draw the red dots (joints)
+          // Draw the darker blue dots (joints)
           drawLandmarks(ctx, landmarks, {
-            color: '#FF0000',
+            color: '#0284c7',
             lineWidth: 2,
             radius: 4
           });
@@ -118,7 +113,6 @@
       ctx.restore();
     });
 
-    // Loop to send each video frame to the hand tracker
     async function detectHands() {
       if (video.readyState >= 2) {
         await hands.send({ image: video });
@@ -126,7 +120,6 @@
       requestAnimationFrame(detectHands);
     }
 
-    // Start camera & tracking on button click
     startBtn.addEventListener('click', function() {
       if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
         navigator.mediaDevices.getUserMedia({ video: true })
