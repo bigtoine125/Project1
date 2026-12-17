@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Camera Feed</title>
+  <title>Hand Tracking</title>
   <style>
     body {
       display: flex;
@@ -16,13 +16,32 @@
       color: white;
       font-family: sans-serif;
     }
-    video {
+    .container {
+      position: relative;
       width: 90%;
       max-width: 640px;
+    }
+    video, canvas {
+      width: 100%;
       border-radius: 12px;
-      background: #000;
-      /* Mirrors the video like a selfie camera */
+      /* Mirrors both video and skeleton overlay */
       transform: scaleX(-1); 
+    }
+    video {
+      background: #000;
+      display: block;
+    }
+    canvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      pointer-events: none;
+    }
+    #status {
+      margin-top: 15px;
+      font-size: 20px;
+      font-weight: bold;
+      color: #58a6ff;
     }
     button {
       margin-top: 20px;
@@ -34,32 +53,119 @@
       background-color: #2ea44f;
       color: white;
     }
+    button:disabled {
+      background-color: #555;
+      cursor: not-allowed;
+    }
   </style>
 </head>
 <body>
 
-  <video id="camera" autoplay playsinline></video>
-  <button id="start-btn">Start Camera</button>
+  <div class="container">
+    <video id="camera" autoplay playsinline></video>
+    <canvas id="output"></canvas>
+  </div>
+  <div id="status">Loading AI Model...</div>
+  <button id="start-btn" disabled>Start Camera</button>
 
-  <script>
+  <script type="module">
+    import {
+      HandLandmarker,
+      FilesetResolver,
+      DrawingUtils
+    } from "https://jsdelivr.net";
+
     const video = document.getElementById('camera');
+    const canvas = document.getElementById('output');
+    const ctx = canvas.getContext('2d');
     const startBtn = document.getElementById('start-btn');
+    const statusText = document.getElementById('status');
 
+    let handLandmarker;
+    let lastVideoTime = -1;
+    let prevX = null;
+    let prevY = null;
+
+    // 1. Initialize the MediaPipe Hand Landmarker
+    async function initModel() {
+      const vision = await FilesetResolver.forVisionTasks(
+        "https://jsdelivr.net"
+      );
+      handLandmarker = await HandLandmarker.createFromOptions(vision, {
+        baseOptions: {
+          modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
+          delegate: "GPU"
+        },
+        runningMode: "VIDEO",
+        numHands: 2
+      });
+      statusText.innerText = "Model ready! Click Start Camera.";
+      startBtn.disabled = false;
+    }
+    initModel();
+
+    // 2. Start the Webcam
     startBtn.addEventListener('click', async () => {
       try {
-        // Request access to the user's camera
-        const stream = await navigator.mediaDevices.getUserMedia({ 
-          video: true, 
-          audio: false 
-        });
-        
-        // Connect the camera stream to the video element
+        const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
         video.srcObject = stream;
-        startBtn.style.display = 'none'; // Hide button once started
+        startBtn.style.display = 'none';
+        video.addEventListener('loadeddata', predictWebcam);
       } catch (err) {
         alert("Could not access camera: " + err.message);
       }
     });
+
+    // 3. Detect Hands & Track Movement Frame-by-Frame
+    async function predictWebcam() {
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      const drawingUtils = new DrawingUtils(ctx);
+
+      if (lastVideoTime !== video.currentTime) {
+        lastVideoTime = video.currentTime;
+        const results = handLandmarker.detectForVideo(video, performance.now());
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        if (results.landmarks && results.landmarks.length > 0) {
+          for (const landmarks of results.landmarks) {
+            // Draw skeleton lines and joints
+            drawingUtils.drawConnectors(landmarks, HandLandmarker.HAND_CONNECTIONS, { color: "#00FF00", lineWidth: 3 });
+            drawingUtils.drawLandmarks(landmarks, { color: "#FF0000", lineWidth: 1, radius: 4 });
+
+            // Track movement using Landmark #8 (Tip of the Index Finger)
+            const indexTip = landmarks[8];
+            trackMovement(indexTip.x, indexTip.y);
+          }
+        } else {
+          statusText.innerText = "No hand detected";
+          prevX = null;
+          prevY = null;
+        }
+      }
+      requestAnimationFrame(predictWebcam);
+    }
+
+    // 4. Calculate Movement Direction
+    function trackMovement(x, y) {
+      if (prevX !== null && prevY !== null) {
+        const dx = x - prevX;
+        const dy = y - prevY;
+        const threshold = 0.025; // Sensitivity threshold
+
+        // Note: X is inverted because the video is mirrored
+        if (Math.abs(dx) > Math.abs(dy)) {
+          if (dx > threshold) statusText.innerText = "Moving Left ⬅️";
+          else if (dx < -threshold) statusText.innerText = "Moving Right ➡️";
+        } else {
+          if (dy > threshold) statusText.innerText = "Moving Down ⬇️";
+          else if (dy < -threshold) statusText.innerText = "Moving Up ⬆️";
+        }
+      }
+      prevX = x;
+      prevY = y;
+    }
   </script>
 
 </body>
