@@ -24,7 +24,6 @@
     video, canvas {
       width: 100%;
       border-radius: 12px;
-      /* Mirrors both video and skeleton overlay */
       transform: scaleX(-1); 
     }
     video {
@@ -42,6 +41,8 @@
       font-size: 20px;
       font-weight: bold;
       color: #58a6ff;
+      text-align: center;
+      padding: 0 15px;
     }
     button {
       margin-top: 20px;
@@ -73,7 +74,7 @@
       HandLandmarker,
       FilesetResolver,
       DrawingUtils
-    } from "https://jsdelivr.net";
+    } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision/vision_bundle.mjs";
 
     const video = document.getElementById('camera');
     const canvas = document.getElementById('output');
@@ -88,19 +89,25 @@
 
     // 1. Initialize the MediaPipe Hand Landmarker
     async function initModel() {
-      const vision = await FilesetResolver.forVisionTasks(
-        "https://jsdelivr.net"
-      );
-      handLandmarker = await HandLandmarker.createFromOptions(vision, {
-        baseOptions: {
-          modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
-          delegate: "GPU"
-        },
-        runningMode: "VIDEO",
-        numHands: 2
-      });
-      statusText.innerText = "Model ready! Click Start Camera.";
-      startBtn.disabled = false;
+      try {
+        const vision = await FilesetResolver.forVisionTasks(
+          "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision/wasm"
+        );
+        handLandmarker = await HandLandmarker.createFromOptions(vision, {
+          baseOptions: {
+            modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
+            delegate: "GPU"
+          },
+          runningMode: "VIDEO",
+          numHands: 2
+        });
+        statusText.innerText = "Model ready! Click Start Camera.";
+        startBtn.disabled = false;
+      } catch (err) {
+        statusText.style.color = "#ff7b72";
+        statusText.innerText = "Error loading AI model: " + err.message;
+        console.error(err);
+      }
     }
     initModel();
 
@@ -130,7 +137,6 @@
 
         if (results.landmarks && results.landmarks.length > 0) {
           for (const landmarks of results.landmarks) {
-            // Draw skeleton lines and joints
             drawingUtils.drawConnectors(landmarks, HandLandmarker.HAND_CONNECTIONS, { color: "#00FF00", lineWidth: 3 });
             drawingUtils.drawLandmarks(landmarks, { color: "#FF0000", lineWidth: 1, radius: 4 });
 
@@ -152,9 +158,8 @@
       if (prevX !== null && prevY !== null) {
         const dx = x - prevX;
         const dy = y - prevY;
-        const threshold = 0.025; // Sensitivity threshold
+        const threshold = 0.025;
 
-        // Note: X is inverted because the video is mirrored
         if (Math.abs(dx) > Math.abs(dy)) {
           if (dx > threshold) statusText.innerText = "Moving Left ⬅️";
           else if (dx < -threshold) statusText.innerText = "Moving Right ➡️";
