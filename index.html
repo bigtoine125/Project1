@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Camera Feed</title>
+  <style>
+    body {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      margin: 0;
+      background-color: #121212;
+      color: white;
+      font-family: sans-serif;
+    }
+    video {
+      width: 90%;
+      max-width: 640px;
+      border-radius: 12px;
+      background: #000;
+      /* Mirrors the video like a selfie camera */
+      transform: scaleX(-1); 
+    }
+    button {
+      margin-top: 20px;
+      padding: 12px 24px;
+      font-size: 16px;
+      cursor: pointer;
+      border: none;
+      border-radius: 8px;
+      background-color: #2ea44f;
+      color: white;
+    }
+  </style>
+</head>
+<body>
+
+  <video id="camera" autoplay playsinline></video>
+  <button id="start-btn">Start Camera</button>
+
+  <script>
+    const video = document.getElementById('camera');
+    const startBtn = document.getElementById('start-btn');
+
+    startBtn.addEventListener('click', async () => {
+      try {
+        // Request access to the user's camera
+        const stream = await navigator.mediaDevices.getUserMedia({ 
+          video: true, 
+          audio: false 
+        });
+        
+        // Connect the camera stream to the video element
+        video.srcObject = stream;
+        startBtn.style.display = 'none'; // Hide button once started
+      } catch (err) {
+        alert("Could not access camera: " + err.message);
+      }
+    });
+  </script>
+
+</body>
+</html>
