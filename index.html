@@ -68,14 +68,14 @@
     }
 
     @keyframes rainbowFlash {
-      0%    { background-color: #ef4444; } /* Red */
-      14.3% { background-color: #f97316; } /* Orange */
-      28.6% { background-color: #eab308; } /* Yellow */
-      42.9% { background-color: #22c55e; } /* Green */
-      57.1% { background-color: #3b82f6; } /* Blue */
-      71.4% { background-color: #a855f7; } /* Purple */
-      85.7% { background-color: #ec4899; } /* Pink */
-      100%  { background-color: #ef4444; } /* Back to Red */
+      0%    { background-color: #ef4444; }
+      14.3% { background-color: #f97316; }
+      28.6% { background-color: #eab308; }
+      42.9% { background-color: #22c55e; }
+      57.1% { background-color: #3b82f6; }
+      71.4% { background-color: #a855f7; }
+      85.7% { background-color: #ec4899; }
+      100%  { background-color: #ef4444; }
     }
 
     #domainText {
@@ -143,6 +143,7 @@
       color: #aaa;
       margin-top: 10px;
       font-size: 14px;
+      text-align: center;
     }
   </style>
 </head>
@@ -150,19 +151,214 @@
 
   <div id="domainText">DOMAIN EXPANSION!!</div>
   <button id="startBtn">Start Camera</button>
-  <div id="status"></div>
 
   <div class="camera-container" id="container">
     <video id="camera" autoplay playsinline></video>
     <canvas id="overlay"></canvas>
   </div>
 
-  <!-- 1. Standalone Camera Script (cannot be broken by MediaPipe) -->
+  <div id="status"></div>
+
+  <!-- Load MediaPipe libraries -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+
   <script>
     const video = document.getElementById('camera');
+    const canvas = document.getElementById('overlay');
+    const ctx = canvas.getContext('2d');
     const startBtn = document.getElementById('startBtn');
     const container = document.getElementById('container');
+    const domainText = document.getElementById('domainText');
     const statusText = document.getElementById('status');
+
+    let trackingStarted = false;
+
+    function getDistance(p1, p2) {
+      return Math.hypot(p1.x - p2.x, p1.y - p2.y);
+    }
+
+    function isCrossedFingers(landmarks) {
+      const indexUp = landmarks[8].y < landmarks[6].y;
+      const middleUp = landmarks[12].y < landmarks[10].y;
+      const ringDown = landmarks[16].y > landmarks[14].y;
+      const pinkyDown = landmarks[20].y > landmarks[18].y;
+
+      const tipDistance = getDistance(landmarks[8], landmarks[12]);
+      const handScale = getDistance(landmarks[0], landmarks[9]);
+      const fingersClose = tipDistance < handScale * 0.25;
+
+      return indexUp && middleUp && ringDown && pinkyDown && fingersClose;
+    }
+
+    function isMiddleFingerUp(landmarks) {
+      const middleUp = landmarks[12].y < landmarks[10].y;
+      const indexDown = landmarks[8].y > landmarks[6].y;
+      const ringDown = landmarks[16].y > landmarks[14].y;
+      const pinkyDown = landmarks[20].y > landmarks[18].y;
+
+      return middleUp && indexDown && ringDown && pinkyDown;
+    }
+
+    function isHandsTogether(hand1, hand2) {
+      const handScale = getDistance(hand1[0], hand1[9]);
+      const middleTipDist = getDistance(hand1[12], hand2[12]);
+      const ringTipDist = getDistance(hand1[16], hand2[16]);
+
+      return (
+        middleTipDist < handScale * 0.45 &&
+        ringTipDist < handScale * 0.45
+      );
+    }
+
+    function isFist(landmarks) {
+      const handScale = getDistance(landmarks[0], landmarks[9]);
+      const fingertips = [8, 12, 16, 20];
+
+      return fingertips.every(function (tipIndex) {
+        const distToPalm = getDistance(landmarks[tipIndex], landmarks[9]);
+        return distToPalm < handScale * 0.85;
+      });
+    }
+
+    function isStackedFists(hand1, hand2) {
+      if (!isFist(hand1) || !isFist(hand2)) {
+        return false;
+      }
+
+      const handScale = getDistance(hand1[0], hand1[9]);
+      const center1 = hand1[9];
+      const center2 = hand2[9];
+
+      const horizontalGap = Math.abs(center1.x - center2.x);
+      const verticalGap = Math.abs(center1.y - center2.y);
+
+      return (
+        horizontalGap < handScale * 0.9 &&
+        verticalGap > handScale * 0.4 &&
+        verticalGap < handScale * 1.8
+      );
+    }
+
+    function initHandTracking() {
+      if (trackingStarted) return;
+
+      if (typeof Hands === 'undefined' || typeof drawConnectors === 'undefined') {
+        statusText.textContent = "Waiting for hand tracking library...";
+        setTimeout(initHandTracking, 500);
+        return;
+      }
+
+      trackingStarted = true;
+      statusText.textContent = "Loading hand model...";
+
+      try {
+        const hands = new Hands({
+          locateFile: function (file) {
+            return 'https://cdn.jsdelivr.net/npm/@mediapipe/hands/' + file;
+          }
+        });
+
+        hands.setOptions({
+          maxNumHands: 2,
+          modelComplexity: 1,
+          minDetectionConfidence: 0.5,
+          minTrackingConfidence: 0.5
+        });
+
+        hands.onResults(function (results) {
+          statusText.textContent = "";
+
+          if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+          }
+
+          ctx.save();
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+          let blueTriggered = false;
+          let redTriggered = false;
+          let mahoragaTriggered = false;
+          let rainbowTriggered = false;
+
+          if (results.multiHandLandmarks) {
+            if (results.multiHandLandmarks.length === 2) {
+              const h1 = results.multiHandLandmarks[0];
+              const h2 = results.multiHandLandmarks[1];
+
+              if (isStackedFists(h1, h2)) {
+                mahoragaTriggered = true;
+              } else if (isHandsTogether(h1, h2)) {
+                redTriggered = true;
+              }
+            }
+
+            for (const landmarks of results.multiHandLandmarks) {
+              drawConnectors(ctx, landmarks, HAND_CONNECTIONS, {
+                color: '#38bdf8',
+                lineWidth: 4
+              });
+              drawLandmarks(ctx, landmarks, {
+                color: '#0284c7',
+                lineWidth: 2,
+                radius: 4
+              });
+
+              if (isCrossedFingers(landmarks)) {
+                blueTriggered = true;
+              }
+              if (isMiddleFingerUp(landmarks)) {
+                rainbowTriggered = true;
+              }
+            }
+          }
+
+          document.body.classList.remove('domain-blue', 'domain-red', 'domain-mahoraga', 'domain-rainbow');
+          domainText.classList.remove('red-glow', 'mahoraga-glow', 'rainbow-glow');
+
+          if (mahoragaTriggered) {
+            document.body.classList.add('domain-mahoraga');
+            domainText.classList.add('mahoraga-glow');
+            domainText.textContent = 'MAHORAGA';
+            domainText.style.display = 'block';
+          } else if (redTriggered) {
+            document.body.classList.add('domain-red');
+            domainText.classList.add('red-glow');
+            domainText.textContent = 'DOMAIN EXPANSION!!';
+            domainText.style.display = 'block';
+          } else if (rainbowTriggered) {
+            document.body.classList.add('domain-rainbow');
+            domainText.classList.add('rainbow-glow');
+            domainText.textContent = 'FORBIDDEN JUTSU';
+            domainText.style.display = 'block';
+          } else if (blueTriggered) {
+            document.body.classList.add('domain-blue');
+            domainText.textContent = 'DOMAIN EXPANSION!!';
+            domainText.style.display = 'block';
+          } else {
+            domainText.style.display = 'none';
+          }
+
+          ctx.restore();
+        });
+
+        async function detectHands() {
+          if (video.readyState >= 2) {
+            try {
+              await hands.send({ image: video });
+            } catch (sendErr) {
+              statusText.textContent = "Tracking error: " + sendErr.message;
+            }
+          }
+          requestAnimationFrame(detectHands);
+        }
+
+        detectHands();
+      } catch (err) {
+        statusText.textContent = "Failed to start hand tracking: " + err.message;
+      }
+    }
 
     startBtn.addEventListener('click', function () {
       statusText.textContent = "Starting camera...";
@@ -177,37 +373,21 @@
           video.srcObject = stream;
           container.style.display = 'block';
           startBtn.style.display = 'none';
-          statusText.textContent = "";
 
-          // Start hand tracking once the video is ready
-          video.onloadedmetadata = function () {
-            if (typeof window.startHandTracking === 'function') {
-              window.startHandTracking();
-            }
-          };
+          // Start tracking immediately if video is ready, otherwise wait for metadata
+          if (video.readyState >= 2) {
+            initHandTracking();
+          } else {
+            video.onloadedmetadata = function () {
+              initHandTracking();
+            };
+          }
         })
         .catch(function (error) {
-          console.error("Camera error:", error);
           statusText.textContent = "Camera blocked or unavailable: " + error.message;
         });
     });
   </script>
 
-  <!-- 2. Load MediaPipe Hands & Drawing Tools -->
-  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
-
-  <!-- 3. Hand Tracking & Gestures Script -->
-  <script>
-    window.startHandTracking = function () {
-      const canvas = document.getElementById('overlay');
-      const ctx = canvas.getContext('2d');
-      const domainText = document.getElementById('domainText');
-
-      if (typeof Hands === 'undefined') {
-        statusText.textContent = "Camera is on, but hand tracking failed to load.";
-        return;
-      }
-
-      function getDistance(p1, p2) {
-        return Math.hypot(p1.x - p2.x, p1.y -
+</body>
+</html>
