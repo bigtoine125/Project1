@@ -54,11 +54,11 @@
     }
 
     @keyframes domainGreenFlash {
-      0%   { background-color: #4ade80; } /* Light green */
-      25%  { background-color: #000000; } /* Black */
-      40%  { background-color: #ffffff; } /* White */
-      60%  { background-color: #4ade80; } /* Light green */
-      85%  { background-color: #000000; } /* Black */
+      0%   { background-color: #4ade80; }
+      25%  { background-color: #000000; }
+      40%  { background-color: #ffffff; }
+      60%  { background-color: #4ade80; }
+      85%  { background-color: #000000; }
       100% { background-color: #4ade80; }
     }
 
@@ -191,6 +191,8 @@
     const statusText = document.getElementById('status');
 
     let trackingStarted = false;
+    let trailPoints = []; // Stores recent positions for the red orb trail
+    const MAX_TRAIL_LENGTH = 12;
 
     function getDistance(p1, p2) {
       return Math.hypot(p1.x - p2.x, p1.y - p2.y);
@@ -207,6 +209,16 @@
       const fingersClose = tipDistance < handScale * 0.25;
 
       return indexUp && middleUp && ringDown && pinkyDown && fingersClose;
+    }
+
+    // Detects pointing up with only the index finger (👆)
+    function isIndexFingerUp(landmarks) {
+      const indexUp = landmarks[8].y < landmarks[6].y;
+      const middleDown = landmarks[12].y > landmarks[10].y;
+      const ringDown = landmarks[16].y > landmarks[14].y;
+      const pinkyDown = landmarks[20].y > landmarks[18].y;
+
+      return indexUp && middleDown && ringDown && pinkyDown;
     }
 
     function isMiddleFingerUp(landmarks) {
@@ -258,7 +270,6 @@
       );
     }
 
-    // Detects OK sign (👌) - thumb tip (4) touching index tip (8), other 3 fingers extended
     function isOkSign(landmarks) {
       const handScale = getDistance(landmarks[0], landmarks[9]);
       const pinchDist = getDistance(landmarks[4], landmarks[8]);
@@ -271,7 +282,6 @@
       return pinching && middleUp && ringUp && pinkyUp;
     }
 
-    // Detects open palm (🫸) - all four fingers extended
     function isOpenPalm(landmarks) {
       const indexUp = landmarks[8].y < landmarks[6].y;
       const middleUp = landmarks[12].y < landmarks[10].y;
@@ -281,7 +291,6 @@
       return indexUp && middleUp && ringUp && pinkyUp;
     }
 
-    // Detects one hand doing 👌 and the other hand doing 🫸
     function isPalmAndOk(hand1, hand2) {
       return (
         (isOkSign(hand1) && isOpenPalm(hand2)) ||
@@ -331,6 +340,7 @@
           let greenTriggered = false;
           let mahoragaTriggered = false;
           let rainbowTriggered = false;
+          let indexTipPos = null;
 
           if (results.multiHandLandmarks) {
             if (results.multiHandLandmarks.length === 2) {
@@ -363,7 +373,51 @@
               if (isMiddleFingerUp(landmarks)) {
                 rainbowTriggered = true;
               }
+              if (isIndexFingerUp(landmarks)) {
+                // Float the orb slightly above the index fingertip
+                indexTipPos = {
+                  x: landmarks[8].x * canvas.width,
+                  y: landmarks[8].y * canvas.height - 35
+                };
+              }
             }
+          }
+
+          // Draw the flashing red circle & trail if pointing up
+          if (indexTipPos) {
+            trailPoints.push(indexTipPos);
+            if (trailPoints.length > MAX_TRAIL_LENGTH) {
+              trailPoints.shift();
+            }
+
+            // Alternate between red and light red every ~120ms
+            const isLightRed = Math.floor(Date.now() / 120) % 2 === 0;
+            const orbColor = isLightRed ? '#fca5a5' : '#ef4444';
+
+            // Draw the fading trail
+            for (let i = 0; i < trailPoints.length - 1; i++) {
+              const p = trailPoints[i];
+              const ratio = (i + 1) / trailPoints.length; // 0 to 1
+              ctx.beginPath();
+              ctx.arc(p.x, p.y, 18 * ratio, 0, Math.PI * 2);
+              ctx.fillStyle = isLightRed
+                ? `rgba(252, 165, 165, ${ratio * 0.5})`
+                : `rgba(239, 68, 68, ${ratio * 0.5})`;
+              ctx.fill();
+            }
+
+            // Draw the main glowing circle above the finger
+            const current = trailPoints[trailPoints.length - 1];
+            ctx.beginPath();
+            ctx.arc(current.x, current.y, 20, 0, Math.PI * 2);
+            ctx.fillStyle = orbColor;
+            ctx.shadowColor = '#ef4444';
+            ctx.shadowBlur = 20;
+            ctx.fill();
+            ctx.shadowBlur = 0; // Reset glow so it doesn't affect the hand skeleton
+          } else {
+            // Clear the trail immediately when stopping the gesture
+            trailPoints = [];
           }
 
           document.body.classList.remove('domain-blue', 'domain-red', 'domain-green', 'domain-mahoraga', 'domain-rainbow');
