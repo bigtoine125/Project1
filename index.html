@@ -149,7 +149,7 @@
 <body>
 
   <div id="domainText">DOMAIN EXPANSION!!</div>
-  <button id="startBtn" onclick="startCamera()">Start Camera</button>
+  <button id="startBtn">Start Camera</button>
   <div id="status"></div>
 
   <div class="camera-container" id="container">
@@ -157,86 +157,57 @@
     <canvas id="overlay"></canvas>
   </div>
 
-  <!-- Load MediaPipe Hands & Drawing Tools at the bottom -->
-  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
-
+  <!-- 1. Standalone Camera Script (cannot be broken by MediaPipe) -->
   <script>
     const video = document.getElementById('camera');
-    const canvas = document.getElementById('overlay');
-    const ctx = canvas.getContext('2d');
     const startBtn = document.getElementById('startBtn');
     const container = document.getElementById('container');
-    const domainText = document.getElementById('domainText');
     const statusText = document.getElementById('status');
 
-    function getDistance(p1, p2) {
-      return Math.hypot(p1.x - p2.x, p1.y - p2.y);
-    }
-
-    function isCrossedFingers(landmarks) {
-      const indexUp = landmarks[8].y < landmarks[6].y;
-      const middleUp = landmarks[12].y < landmarks[10].y;
-      const ringDown = landmarks[16].y > landmarks[14].y;
-      const pinkyDown = landmarks[20].y > landmarks[18].y;
-
-      const tipDistance = getDistance(landmarks[8], landmarks[12]);
-      const handScale = getDistance(landmarks[0], landmarks[9]);
-      const fingersClose = tipDistance < handScale * 0.25;
-
-      return indexUp && middleUp && ringDown && pinkyDown && fingersClose;
-    }
-
-    function isMiddleFingerUp(landmarks) {
-      const middleUp = landmarks[12].y < landmarks[10].y;
-      const indexDown = landmarks[8].y > landmarks[6].y;
-      const ringDown = landmarks[16].y > landmarks[14].y;
-      const pinkyDown = landmarks[20].y > landmarks[18].y;
-
-      return middleUp && indexDown && ringDown && pinkyDown;
-    }
-
-    function isHandsTogether(hand1, hand2) {
-      const handScale = getDistance(hand1[0], hand1[9]);
-      const middleTipDist = getDistance(hand1[12], hand2[12]);
-      const ringTipDist = getDistance(hand1[16], hand2[16]);
-
-      return (
-        middleTipDist < handScale * 0.45 &&
-        ringTipDist < handScale * 0.45
-      );
-    }
-
-    function isFist(landmarks) {
-      const handScale = getDistance(landmarks[0], landmarks[9]);
-      const fingertips = [8, 12, 16, 20];
-
-      return fingertips.every((tipIndex) => {
-        const distToPalm = getDistance(landmarks[tipIndex], landmarks[9]);
-        return distToPalm < handScale * 0.85;
-      });
-    }
-
-    function isStackedFists(hand1, hand2) {
-      if (!isFist(hand1) || !isFist(hand2)) {
-        return false;
-      }
-
-      const handScale = getDistance(hand1[0], hand1[9]);
-      const center1 = hand1[9];
-      const center2 = hand2[9];
-
-      const horizontalGap = Math.abs(center1.x - center2.x);
-      const verticalGap = Math.abs(center1.y - center2.y);
-
-      return (
-        horizontalGap < handScale * 0.9 &&
-        verticalGap > handScale * 0.4 &&
-        verticalGap < handScale * 1.8
-      );
-    }
-
-    function startCamera() {
+    startBtn.addEventListener('click', function () {
       statusText.textContent = "Starting camera...";
 
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        statusText.textContent = "Error: Camera not supported in this browser.";
+        return;
+      }
+
+      navigator.mediaDevices.getUserMedia({ video: true })
+        .then(function (stream) {
+          video.srcObject = stream;
+          container.style.display = 'block';
+          startBtn.style.display = 'none';
+          statusText.textContent = "";
+
+          // Start hand tracking once the video is ready
+          video.onloadedmetadata = function () {
+            if (typeof window.startHandTracking === 'function') {
+              window.startHandTracking();
+            }
+          };
+        })
+        .catch(function (error) {
+          console.error("Camera error:", error);
+          statusText.textContent = "Camera blocked or unavailable: " + error.message;
+        });
+    });
+  </script>
+
+  <!-- 2. Load MediaPipe Hands & Drawing Tools -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+
+  <!-- 3. Hand Tracking & Gestures Script -->
+  <script>
+    window.startHandTracking = function () {
+      const canvas = document.getElementById('overlay');
+      const ctx = canvas.getContext('2d');
+      const domainText = document.getElementById('domainText');
+
+      if (typeof Hands === 'undefined') {
+        statusText.textContent = "Camera is on, but hand tracking failed to load.";
+        return;
+      }
+
+      function getDistance(p1, p2) {
+        return Math.hypot(p1.x - p2.x, p1.y -
