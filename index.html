@@ -5,10 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>My Camera App - Domain Expansion</title>
 
-  <!-- Load MediaPipe Hands & Drawing Tools -->
-  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
-
   <style>
     body {
       margin: 0;
@@ -58,11 +54,11 @@
     }
 
     @keyframes mahoragaFlash {
-      0%   { background-color: #d1d5db; } /* Light gray */
-      25%  { background-color: #000000; } /* Black */
-      40%  { background-color: #ffffff; } /* White */
-      60%  { background-color: #d1d5db; } /* Light gray */
-      85%  { background-color: #000000; } /* Black */
+      0%   { background-color: #d1d5db; }
+      25%  { background-color: #000000; }
+      40%  { background-color: #ffffff; }
+      60%  { background-color: #d1d5db; }
+      85%  { background-color: #000000; }
       100% { background-color: #d1d5db; }
     }
 
@@ -121,17 +117,28 @@
     button:hover {
       background-color: #0056b3;
     }
+
+    #status {
+      color: #aaa;
+      margin-top: 10px;
+      font-size: 14px;
+    }
   </style>
 </head>
 <body>
 
   <div id="domainText">DOMAIN EXPANSION!!</div>
-  <button id="startBtn">Start Camera</button>
+  <button id="startBtn" onclick="startCamera()">Start Camera</button>
+  <div id="status"></div>
 
   <div class="camera-container" id="container">
     <video id="camera" autoplay playsinline></video>
     <canvas id="overlay"></canvas>
   </div>
+
+  <!-- Load MediaPipe Hands & Drawing Tools at the bottom so they never block the page -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
 
   <script>
     const video = document.getElementById('camera');
@@ -140,12 +147,12 @@
     const startBtn = document.getElementById('startBtn');
     const container = document.getElementById('container');
     const domainText = document.getElementById('domainText');
+    const statusText = document.getElementById('status');
 
     function getDistance(p1, p2) {
       return Math.hypot(p1.x - p2.x, p1.y - p2.y);
     }
 
-    // Detects crossed index and middle fingers (🤞)
     function isCrossedFingers(landmarks) {
       const indexUp = landmarks[8].y < landmarks[6].y;
       const middleUp = landmarks[12].y < landmarks[10].y;
@@ -159,10 +166,8 @@
       return indexUp && middleUp && ringDown && pinkyDown && fingersClose;
     }
 
-    // Detects both middle fingertips (12) and both ring fingertips (16) touching
     function isHandsTogether(hand1, hand2) {
       const handScale = getDistance(hand1[0], hand1[9]);
-
       const middleTipDist = getDistance(hand1[12], hand2[12]);
       const ringTipDist = getDistance(hand1[16], hand2[16]);
 
@@ -172,10 +177,8 @@
       );
     }
 
-    // Checks if a single hand is a closed fist (works right-side up or upside down)
     function isFist(landmarks) {
-      const wrist = landmarks[0];
-      const handScale = getDistance(wrist, landmarks[9]);
+      const handScale = getDistance(landmarks[0], landmarks[9]);
       const fingertips = [8, 12, 16, 20];
 
       return fingertips.every((tipIndex) => {
@@ -184,7 +187,6 @@
       });
     }
 
-    // Detects two closed fists stacked vertically (one under the other)
     function isStackedFists(hand1, hand2) {
       if (!isFist(hand1) || !isFist(hand2)) {
         return false;
@@ -204,9 +206,11 @@
       );
     }
 
-    startBtn.addEventListener('click', function() {
+    function startCamera() {
+      statusText.textContent = "Starting camera...";
+
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        alert("Your browser does not support camera access.");
+        statusText.textContent = "Error: Camera not supported in this browser.";
         return;
       }
 
@@ -215,99 +219,111 @@
           video.srcObject = stream;
           container.style.display = 'block';
           startBtn.style.display = 'none';
+          statusText.textContent = "";
 
-          try {
-            const hands = new Hands({
-              locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
-            });
-
-            hands.setOptions({
-              maxNumHands: 2,
-              modelComplexity: 1,
-              minDetectionConfidence: 0.5,
-              minTrackingConfidence: 0.5
-            });
-
-            hands.onResults((results) => {
-              if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
-                canvas.width = video.videoWidth;
-                canvas.height = video.videoHeight;
-              }
-
-              ctx.save();
-              ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-              let blueTriggered = false;
-              let redTriggered = false;
-              let mahoragaTriggered = false;
-
-              if (results.multiHandLandmarks) {
-                if (results.multiHandLandmarks.length === 2) {
-                  const h1 = results.multiHandLandmarks[0];
-                  const h2 = results.multiHandLandmarks[1];
-
-                  if (isStackedFists(h1, h2)) {
-                    mahoragaTriggered = true;
-                  } else if (isHandsTogether(h1, h2)) {
-                    redTriggered = true;
-                  }
-                }
-
-                for (const landmarks of results.multiHandLandmarks) {
-                  drawConnectors(ctx, landmarks, HAND_CONNECTIONS, {
-                    color: '#38bdf8',
-                    lineWidth: 4
-                  });
-                  drawLandmarks(ctx, landmarks, {
-                    color: '#0284c7',
-                    lineWidth: 2,
-                    radius: 4
-                  });
-
-                  if (isCrossedFingers(landmarks)) {
-                    blueTriggered = true;
-                  }
-                }
-              }
-
-              document.body.classList.remove('domain-blue', 'domain-red', 'domain-mahoraga');
-              domainText.classList.remove('red-glow', 'mahoraga-glow');
-
-              if (mahoragaTriggered) {
-                document.body.classList.add('domain-mahoraga');
-                domainText.classList.add('mahoraga-glow');
-                domainText.textContent = 'MAHORAGA';
-                domainText.style.display = 'block';
-              } else if (redTriggered) {
-                document.body.classList.add('domain-red');
-                domainText.classList.add('red-glow');
-                domainText.textContent = 'DOMAIN EXPANSION!!';
-                domainText.style.display = 'block';
-              } else if (blueTriggered) {
-                document.body.classList.add('domain-blue');
-                domainText.textContent = 'DOMAIN EXPANSION!!';
-                domainText.style.display = 'block';
-              } else {
-                domainText.style.display = 'none';
-              }
-
-              ctx.restore();
-            });
-
-            async function detectHands() {
-              if (video.readyState >= 2) {
-                await hands.send({ image: video });
-              }
-              requestAnimationFrame(detectHands);
-            }
-
-            video.onloadedmetadata = () => {
-              detectHands();
-            };
-          } catch (err) {
-            console.error("Hand tracking failed to load: ", err);
-            alert("Camera started, but hand tracking couldn't load: " + err.message);
-          }
+          initHandTracking();
         })
         .catch(function(error) {
-          console.error("Camera error: ",
+          console.error("Camera error: ", error);
+          statusText.textContent = "Camera blocked or unavailable: " + error.message;
+        });
+    }
+
+    function initHandTracking() {
+      if (typeof Hands === 'undefined') {
+        statusText.textContent = "Camera works, but hand tracking library didn't load.";
+        return;
+      }
+
+      const hands = new Hands({
+        locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+      });
+
+      hands.setOptions({
+        maxNumHands: 2,
+        modelComplexity: 1,
+        minDetectionConfidence: 0.5,
+        minTrackingConfidence: 0.5
+      });
+
+      hands.onResults((results) => {
+        if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
+          canvas.width = video.videoWidth;
+          canvas.height = video.videoHeight;
+        }
+
+        ctx.save();
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        let blueTriggered = false;
+        let redTriggered = false;
+        let mahoragaTriggered = false;
+
+        if (results.multiHandLandmarks) {
+          if (results.multiHandLandmarks.length === 2) {
+            const h1 = results.multiHandLandmarks[0];
+            const h2 = results.multiHandLandmarks[1];
+
+            if (isStackedFists(h1, h2)) {
+              mahoragaTriggered = true;
+            } else if (isHandsTogether(h1, h2)) {
+              redTriggered = true;
+            }
+          }
+
+          for (const landmarks of results.multiHandLandmarks) {
+            drawConnectors(ctx, landmarks, HAND_CONNECTIONS, {
+              color: '#38bdf8',
+              lineWidth: 4
+            });
+            drawLandmarks(ctx, landmarks, {
+              color: '#0284c7',
+              lineWidth: 2,
+              radius: 4
+            });
+
+            if (isCrossedFingers(landmarks)) {
+              blueTriggered = true;
+            }
+          }
+        }
+
+        document.body.classList.remove('domain-blue', 'domain-red', 'domain-mahoraga');
+        domainText.classList.remove('red-glow', 'mahoraga-glow');
+
+        if (mahoragaTriggered) {
+          document.body.classList.add('domain-mahoraga');
+          domainText.classList.add('mahoraga-glow');
+          domainText.textContent = 'MAHORAGA';
+          domainText.style.display = 'block';
+        } else if (redTriggered) {
+          document.body.classList.add('domain-red');
+          domainText.classList.add('red-glow');
+          domainText.textContent = 'DOMAIN EXPANSION!!';
+          domainText.style.display = 'block';
+        } else if (blueTriggered) {
+          document.body.classList.add('domain-blue');
+          domainText.textContent = 'DOMAIN EXPANSION!!';
+          domainText.style.display = 'block';
+        } else {
+          domainText.style.display = 'none';
+        }
+
+        ctx.restore();
+      });
+
+      async function detectHands() {
+        if (video.readyState >= 2) {
+          await hands.send({ image: video });
+        }
+        requestAnimationFrame(detectHands);
+      }
+
+      video.onloadedmetadata = () => {
+        detectHands();
+      };
+    }
+  </script>
+
+</body>
+</html>
