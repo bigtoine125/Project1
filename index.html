@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Domain Expansion</title>
+  <title>My Camera App - Domain Expansion</title>
 
   <!-- Load MediaPipe Hands & Drawing Tools -->
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
@@ -38,7 +38,7 @@
       100% { background-color: #0284c7; }
     }
 
-    /* Red Domain Expansion (🙏) */
+    /* Red Domain Expansion (middle & ring fingertips touching) */
     body.domain-red {
       animation: domainRedFlash 0.6s infinite;
     }
@@ -139,21 +139,19 @@
       return indexUp && middleUp && ringDown && pinkyDown && fingersClose;
     }
 
+    // Detects both middle fingertips (12) and both ring fingertips (16) touching
     function isHandsTogether(hand1, hand2) {
       const handScale = getDistance(hand1[0], hand1[9]);
 
-      const wristDist = getDistance(hand1[0], hand2[0]);
-      const palmDist = getDistance(hand1[9], hand2[9]);
-      const tipDist = getDistance(hand1[12], hand2[12]);
+      const middleTipDist = getDistance(hand1[12], hand2[12]);
+      const ringTipDist = getDistance(hand1[16], hand2[16]);
 
       return (
-        wristDist < handScale * 0.9 &&
-        palmDist < handScale * 0.8 &&
-        tipDist < handScale * 0.8
+        middleTipDist < handScale * 0.45 &&
+        ringTipDist < handScale * 0.45
       );
     }
 
-    // Attach the button click FIRST so nothing can block it
     startBtn.addEventListener('click', function() {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         alert("Your browser does not support camera access.");
@@ -166,7 +164,6 @@
           container.style.display = 'block';
           startBtn.style.display = 'none';
 
-          // Initialize hand tracking safely after the camera starts
           try {
             const hands = new Hands({
               locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
