@@ -92,6 +92,17 @@
       100%  { background-color: #ef4444; }
     }
 
+    /* Hollow Purple - Purple and Light Purple flash */
+    body.domain-purple {
+      animation: purpleFlash 0.3s infinite;
+    }
+
+    @keyframes purpleFlash {
+      0%   { background-color: #9333ea; } /* Purple */
+      50%  { background-color: #d8b4fe; } /* Light purple */
+      100% { background-color: #9333ea; }
+    }
+
     #domainText {
       display: none;
       color: #ffffff;
@@ -120,6 +131,11 @@
     #domainText.rainbow-glow {
       color: #ffffff;
       text-shadow: 0 0 15px #000000, 0 0 30px #000000;
+    }
+
+    #domainText.purple-glow {
+      color: #ffffff;
+      text-shadow: 0 0 20px #d8b4fe, 0 0 40px #6b21a8;
     }
 
     .camera-container {
@@ -454,13 +470,14 @@
             }
           }
 
+          let purpleTriggered = false;
+
           // Keep Purple active as long as the red-orb hand is still pointing up (👆)
           if (purpleActive && redOrbPos) {
-            // Clear the small red and blue trails
+            purpleTriggered = true;
             redTrailPoints.length = 0;
             blueTrailPoints.length = 0;
 
-            // Draw the BIG glowing Purple orb guided by the red-orb hand
             drawOrbTrail(
               purpleTrailPoints,
               redOrbPos,
@@ -468,25 +485,26 @@
               '#d8b4fe',
               '147, 51, 234',
               '216, 180, 254',
-              42,  // Bigger radius
-              35   // Stronger glow
+              42,
+              35
             );
           } else {
-            // Reset Purple when the red-orb hand stops pointing up
             purpleActive = false;
             purpleTrailPoints.length = 0;
 
-            // Draw normal Red Orb (1 finger 👆)
             drawOrbTrail(redTrailPoints, redOrbPos, '#ef4444', '#fca5a5', '239, 68, 68', '252, 165, 165', 20, 20);
-
-            // Draw normal Blue Orb (2 fingers ✌️)
             drawOrbTrail(blueTrailPoints, blueOrbPos, '#3b82f6', '#93c5fd', '59, 130, 246', '147, 197, 253', 20, 20);
           }
 
-          document.body.classList.remove('domain-blue', 'domain-red', 'domain-green', 'domain-mahoraga', 'domain-rainbow');
-          domainText.classList.remove('red-glow', 'green-glow', 'mahoraga-glow', 'rainbow-glow');
+          document.body.classList.remove('domain-blue', 'domain-red', 'domain-green', 'domain-mahoraga', 'domain-rainbow', 'domain-purple');
+          domainText.classList.remove('red-glow', 'green-glow', 'mahoraga-glow', 'rainbow-glow', 'purple-glow');
 
-          if (mahoragaTriggered) {
+          if (purpleTriggered) {
+            document.body.classList.add('domain-purple');
+            domainText.classList.add('purple-glow');
+            domainText.textContent = 'HOLLOW PURPLE';
+            domainText.style.display = 'block';
+          } else if (mahoragaTriggered) {
             document.body.classList.add('domain-mahoraga');
             domainText.classList.add('mahoraga-glow');
             domainText.textContent = 'MAHORAGA';
