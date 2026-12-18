@@ -98,8 +98,8 @@
     }
 
     @keyframes purpleFlash {
-      0%   { background-color: #9333ea; } /* Purple */
-      50%  { background-color: #d8b4fe; } /* Light purple */
+      0%   { background-color: #9333ea; }
+      50%  { background-color: #d8b4fe; }
       100% { background-color: #9333ea; }
     }
 
@@ -210,6 +210,7 @@
     let redTrailPoints = [];    // Trail for 1 finger (red orb)
     let blueTrailPoints = [];   // Trail for 2 fingers (blue orb)
     let purpleTrailPoints = []; // Trail for merged big purple orb
+    let blackTrailPoints = [];  // Trail for thumbs up (black/gray orb)
     let purpleActive = false;   // Tracks whether red & blue have merged
     const MAX_TRAIL_LENGTH = 12;
 
@@ -253,6 +254,19 @@
       const pinkyDown = landmarks[20].y > landmarks[18].y;
 
       return indexUp && middleDown && ringDown && pinkyDown;
+    }
+
+    // Detects thumbs up (👍) - thumb pointing up while the other 4 fingers are curled in
+    function isThumbsUp(landmarks) {
+      const handScale = getDistance(landmarks[0], landmarks[9]);
+      const thumbUp = landmarks[4].y < landmarks[3].y && landmarks[3].y < landmarks[2].y;
+      const thumbExtended = getDistance(landmarks[4], landmarks[5]) > handScale * 0.45;
+      const otherFingers = [8, 12, 16, 20];
+      const othersCurled = otherFingers.every(function (tipIndex) {
+        return getDistance(landmarks[tipIndex], landmarks[9]) < handScale * 0.85;
+      });
+
+      return thumbUp && thumbExtended && othersCurled;
     }
 
     function isMiddleFingerUp(landmarks) {
@@ -343,7 +357,6 @@
         const isLight = Math.floor(Date.now() / 120) % 2 === 0;
         const orbColor = isLight ? lightHex : darkHex;
 
-        // Draw fading trail
         for (let i = 0; i < trailArray.length - 1; i++) {
           const p = trailArray[i];
           const ratio = (i + 1) / trailArray.length;
@@ -355,12 +368,49 @@
           ctx.fill();
         }
 
-        // Draw main glowing orb
         const current = trailArray[trailArray.length - 1];
         ctx.beginPath();
         ctx.arc(current.x, current.y, radius, 0, Math.PI * 2);
         ctx.fillStyle = orbColor;
         ctx.shadowColor = darkHex;
+        ctx.shadowBlur = blur;
+        ctx.fill();
+        ctx.shadowBlur = 0;
+      } else {
+        trailArray.length = 0;
+      }
+    }
+
+    // Helper function for the 3-color flashing Black/Dark Gray/Light Gray orb (👍)
+    function drawBlackOrbTrail(trailArray, pos, radius = 42, blur = 35) {
+      if (pos) {
+        trailArray.push(pos);
+        if (trailArray.length > MAX_TRAIL_LENGTH) {
+          trailArray.shift();
+        }
+
+        const colors = [
+          { hex: '#000000', rgb: '0, 0, 0' },       // Black
+          { hex: '#374151', rgb: '55, 65, 81' },   // Dark gray
+          { hex: '#d1d5db', rgb: '209, 213, 219' } // Light gray
+        ];
+        const colorIndex = Math.floor(Date.now() / 100) % colors.length;
+        const activeColor = colors[colorIndex];
+
+        for (let i = 0; i < trailArray.length - 1; i++) {
+          const p = trailArray[i];
+          const ratio = (i + 1) / trailArray.length;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, (radius - 2) * ratio, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(${activeColor.rgb}, ${ratio * 0.5})`;
+          ctx.fill();
+        }
+
+        const current = trailArray[trailArray.length - 1];
+        ctx.beginPath();
+        ctx.arc(current.x, current.y, radius, 0, Math.PI * 2);
+        ctx.fillStyle = activeColor.hex;
+        ctx.shadowColor = '#d1d5db';
         ctx.shadowBlur = blur;
         ctx.fill();
         ctx.shadowBlur = 0;
@@ -413,6 +463,7 @@
           let rainbowTriggered = false;
           let redOrbPos = null;
           let blueOrbPos = null;
+          let blackOrbPos = null;
 
           if (results.multiHandLandmarks) {
             if (results.multiHandLandmarks.length === 2) {
@@ -459,6 +510,12 @@
                   y: topY * canvas.height - 35
                 };
               }
+              if (isThumbsUp(landmarks)) {
+                blackOrbPos = {
+                  x: landmarks[4].x * canvas.width,
+                  y: landmarks[4].y * canvas.height - 45
+                };
+              }
             }
           }
 
@@ -495,6 +552,9 @@
             drawOrbTrail(redTrailPoints, redOrbPos, '#ef4444', '#fca5a5', '239, 68, 68', '252, 165, 165', 20, 20);
             drawOrbTrail(blueTrailPoints, blueOrbPos, '#3b82f6', '#93c5fd', '59, 130, 246', '147, 197, 253', 20, 20);
           }
+
+          // Draw Big Black/Gray Orb (thumbs up 👍)
+          drawBlackOrbTrail(blackTrailPoints, blackOrbPos, 42, 35);
 
           document.body.classList.remove('domain-blue', 'domain-red', 'domain-green', 'domain-mahoraga', 'domain-rainbow', 'domain-purple');
           domainText.classList.remove('red-glow', 'green-glow', 'mahoraga-glow', 'rainbow-glow', 'purple-glow');
