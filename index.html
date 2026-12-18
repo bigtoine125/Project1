@@ -48,6 +48,20 @@
       100% { background-color: #dc2626; }
     }
 
+    /* Green Domain Expansion (🫸👌) - Light Green, Black, and White */
+    body.domain-green {
+      animation: domainGreenFlash 0.6s infinite;
+    }
+
+    @keyframes domainGreenFlash {
+      0%   { background-color: #4ade80; } /* Light green */
+      25%  { background-color: #000000; } /* Black */
+      40%  { background-color: #ffffff; } /* White */
+      60%  { background-color: #4ade80; } /* Light green */
+      85%  { background-color: #000000; } /* Black */
+      100% { background-color: #4ade80; }
+    }
+
     /* Mahoraga (stacked fists) - Light Gray, White, and Black */
     body.domain-mahoraga {
       animation: mahoragaFlash 0.6s infinite;
@@ -92,6 +106,10 @@
 
     #domainText.red-glow {
       text-shadow: 0 0 20px #ef4444, 0 0 40px #991b1b;
+    }
+
+    #domainText.green-glow {
+      text-shadow: 0 0 20px #4ade80, 0 0 40px #16a34a;
     }
 
     #domainText.mahoraga-glow {
@@ -240,6 +258,37 @@
       );
     }
 
+    // Detects OK sign (👌) - thumb tip (4) touching index tip (8), other 3 fingers extended
+    function isOkSign(landmarks) {
+      const handScale = getDistance(landmarks[0], landmarks[9]);
+      const pinchDist = getDistance(landmarks[4], landmarks[8]);
+      const pinching = pinchDist < handScale * 0.45;
+
+      const middleUp = landmarks[12].y < landmarks[10].y;
+      const ringUp = landmarks[16].y < landmarks[14].y;
+      const pinkyUp = landmarks[20].y < landmarks[18].y;
+
+      return pinching && middleUp && ringUp && pinkyUp;
+    }
+
+    // Detects open palm (🫸) - all four fingers extended
+    function isOpenPalm(landmarks) {
+      const indexUp = landmarks[8].y < landmarks[6].y;
+      const middleUp = landmarks[12].y < landmarks[10].y;
+      const ringUp = landmarks[16].y < landmarks[14].y;
+      const pinkyUp = landmarks[20].y < landmarks[18].y;
+
+      return indexUp && middleUp && ringUp && pinkyUp;
+    }
+
+    // Detects one hand doing 👌 and the other hand doing 🫸
+    function isPalmAndOk(hand1, hand2) {
+      return (
+        (isOkSign(hand1) && isOpenPalm(hand2)) ||
+        (isOpenPalm(hand1) && isOkSign(hand2))
+      );
+    }
+
     function initHandTracking() {
       if (trackingStarted) return;
 
@@ -279,6 +328,7 @@
 
           let blueTriggered = false;
           let redTriggered = false;
+          let greenTriggered = false;
           let mahoragaTriggered = false;
           let rainbowTriggered = false;
 
@@ -289,6 +339,8 @@
 
               if (isStackedFists(h1, h2)) {
                 mahoragaTriggered = true;
+              } else if (isPalmAndOk(h1, h2)) {
+                greenTriggered = true;
               } else if (isHandsTogether(h1, h2)) {
                 redTriggered = true;
               }
@@ -314,13 +366,18 @@
             }
           }
 
-          document.body.classList.remove('domain-blue', 'domain-red', 'domain-mahoraga', 'domain-rainbow');
-          domainText.classList.remove('red-glow', 'mahoraga-glow', 'rainbow-glow');
+          document.body.classList.remove('domain-blue', 'domain-red', 'domain-green', 'domain-mahoraga', 'domain-rainbow');
+          domainText.classList.remove('red-glow', 'green-glow', 'mahoraga-glow', 'rainbow-glow');
 
           if (mahoragaTriggered) {
             document.body.classList.add('domain-mahoraga');
             domainText.classList.add('mahoraga-glow');
             domainText.textContent = 'MAHORAGA';
+            domainText.style.display = 'block';
+          } else if (greenTriggered) {
+            document.body.classList.add('domain-green');
+            domainText.classList.add('green-glow');
+            domainText.textContent = 'DOMAIN EXPANSION!!';
             domainText.style.display = 'block';
           } else if (redTriggered) {
             document.body.classList.add('domain-red');
@@ -374,7 +431,6 @@
           container.style.display = 'block';
           startBtn.style.display = 'none';
 
-          // Start tracking immediately if video is ready, otherwise wait for metadata
           if (video.readyState >= 2) {
             initHandTracking();
           } else {
