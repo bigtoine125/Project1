@@ -191,13 +191,15 @@
     const statusText = document.getElementById('status');
 
     let trackingStarted = false;
-    let trailPoints = []; // Stores recent positions for the red orb trail
+    let redTrailPoints = [];   // Trail for 1 finger (red orb)
+    let blueTrailPoints = [];  // Trail for 2 fingers (blue orb)
     const MAX_TRAIL_LENGTH = 12;
 
     function getDistance(p1, p2) {
       return Math.hypot(p1.x - p2.x, p1.y - p2.y);
     }
 
+    // Detects crossed index and middle fingers (🤞)
     function isCrossedFingers(landmarks) {
       const indexUp = landmarks[8].y < landmarks[6].y;
       const middleUp = landmarks[12].y < landmarks[10].y;
@@ -209,6 +211,20 @@
       const fingersClose = tipDistance < handScale * 0.25;
 
       return indexUp && middleUp && ringDown && pinkyDown && fingersClose;
+    }
+
+    // Detects 2 fingers up and apart (✌️) - won't overlap with 🤞
+    function isTwoFingersUp(landmarks) {
+      const indexUp = landmarks[8].y < landmarks[6].y;
+      const middleUp = landmarks[12].y < landmarks[10].y;
+      const ringDown = landmarks[16].y > landmarks[14].y;
+      const pinkyDown = landmarks[20].y > landmarks[18].y;
+
+      const tipDistance = getDistance(landmarks[8], landmarks[12]);
+      const handScale = getDistance(landmarks[0], landmarks[9]);
+      const fingersApart = tipDistance >= handScale * 0.25;
+
+      return indexUp && middleUp && ringDown && pinkyDown && fingersApart;
     }
 
     // Detects pointing up with only the index finger (👆)
@@ -298,6 +314,43 @@
       );
     }
 
+    // Helper function to draw a flashing orb with a fading trail
+    function drawOrbTrail(trailArray, pos, darkHex, lightHex, darkRgb, lightRgb) {
+      if (pos) {
+        trailArray.push(pos);
+        if (trailArray.length > MAX_TRAIL_LENGTH) {
+          trailArray.shift();
+        }
+
+        const isLight = Math.floor(Date.now() / 120) % 2 === 0;
+        const orbColor = isLight ? lightHex : darkHex;
+
+        // Draw fading trail
+        for (let i = 0; i < trailArray.length - 1; i++) {
+          const p = trailArray[i];
+          const ratio = (i + 1) / trailArray.length;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, 18 * ratio, 0, Math.PI * 2);
+          ctx.fillStyle = isLight
+            ? `rgba(${lightRgb}, ${ratio * 0.5})`
+            : `rgba(${darkRgb}, ${ratio * 0.5})`;
+          ctx.fill();
+        }
+
+        // Draw main glowing orb
+        const current = trailArray[trailArray.length - 1];
+        ctx.beginPath();
+        ctx.arc(current.x, current.y, 20, 0, Math.PI * 2);
+        ctx.fillStyle = orbColor;
+        ctx.shadowColor = darkHex;
+        ctx.shadowBlur = 20;
+        ctx.fill();
+        ctx.shadowBlur = 0;
+      } else {
+        trailArray.length = 0;
+      }
+    }
+
     function initHandTracking() {
       if (trackingStarted) return;
 
@@ -340,7 +393,8 @@
           let greenTriggered = false;
           let mahoragaTriggered = false;
           let rainbowTriggered = false;
-          let indexTipPos = null;
+          let redOrbPos = null;
+          let blueOrbPos = null;
 
           if (results.multiHandLandmarks) {
             if (results.multiHandLandmarks.length === 2) {
@@ -374,51 +428,28 @@
                 rainbowTriggered = true;
               }
               if (isIndexFingerUp(landmarks)) {
-                // Float the orb slightly above the index fingertip
-                indexTipPos = {
+                redOrbPos = {
                   x: landmarks[8].x * canvas.width,
                   y: landmarks[8].y * canvas.height - 35
+                };
+              }
+              if (isTwoFingersUp(landmarks)) {
+                // Float the blue orb centered above both index (8) and middle (12) fingertips
+                const midX = (landmarks[8].x + landmarks[12].x) / 2;
+                const topY = Math.min(landmarks[8].y, landmarks[12].y);
+                blueOrbPos = {
+                  x: midX * canvas.width,
+                  y: topY * canvas.height - 35
                 };
               }
             }
           }
 
-          // Draw the flashing red circle & trail if pointing up
-          if (indexTipPos) {
-            trailPoints.push(indexTipPos);
-            if (trailPoints.length > MAX_TRAIL_LENGTH) {
-              trailPoints.shift();
-            }
+          // Draw Red Orb (1 finger 👆)
+          drawOrbTrail(redTrailPoints, redOrbPos, '#ef4444', '#fca5a5', '239, 68, 68', '252, 165, 165');
 
-            // Alternate between red and light red every ~120ms
-            const isLightRed = Math.floor(Date.now() / 120) % 2 === 0;
-            const orbColor = isLightRed ? '#fca5a5' : '#ef4444';
-
-            // Draw the fading trail
-            for (let i = 0; i < trailPoints.length - 1; i++) {
-              const p = trailPoints[i];
-              const ratio = (i + 1) / trailPoints.length; // 0 to 1
-              ctx.beginPath();
-              ctx.arc(p.x, p.y, 18 * ratio, 0, Math.PI * 2);
-              ctx.fillStyle = isLightRed
-                ? `rgba(252, 165, 165, ${ratio * 0.5})`
-                : `rgba(239, 68, 68, ${ratio * 0.5})`;
-              ctx.fill();
-            }
-
-            // Draw the main glowing circle above the finger
-            const current = trailPoints[trailPoints.length - 1];
-            ctx.beginPath();
-            ctx.arc(current.x, current.y, 20, 0, Math.PI * 2);
-            ctx.fillStyle = orbColor;
-            ctx.shadowColor = '#ef4444';
-            ctx.shadowBlur = 20;
-            ctx.fill();
-            ctx.shadowBlur = 0; // Reset glow so it doesn't affect the hand skeleton
-          } else {
-            // Clear the trail immediately when stopping the gesture
-            trailPoints = [];
-          }
+          // Draw Blue Orb (2 fingers ✌️)
+          drawOrbTrail(blueTrailPoints, blueOrbPos, '#3b82f6', '#93c5fd', '59, 130, 246', '147, 197, 253');
 
           document.body.classList.remove('domain-blue', 'domain-red', 'domain-green', 'domain-mahoraga', 'domain-rainbow');
           domainText.classList.remove('red-glow', 'green-glow', 'mahoraga-glow', 'rainbow-glow');
