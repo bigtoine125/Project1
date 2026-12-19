@@ -103,6 +103,28 @@
       100% { background-color: #9333ea; }
     }
 
+    /* Hollow Orange - Orange and Light Orange flash */
+    body.domain-orange {
+      animation: orangeFlash 0.3s infinite;
+    }
+
+    @keyframes orangeFlash {
+      0%   { background-color: #f97316; }
+      50%  { background-color: #fed7aa; }
+      100% { background-color: #f97316; }
+    }
+
+    /* Hollow Green - Green and Light Green flash */
+    body.domain-hollow-green {
+      animation: hollowGreenFlash 0.3s infinite;
+    }
+
+    @keyframes hollowGreenFlash {
+      0%   { background-color: #22c55e; }
+      50%  { background-color: #bbf7d0; }
+      100% { background-color: #22c55e; }
+    }
+
     #domainText {
       display: none;
       color: #ffffff;
@@ -136,6 +158,16 @@
     #domainText.purple-glow {
       color: #ffffff;
       text-shadow: 0 0 20px #d8b4fe, 0 0 40px #6b21a8;
+    }
+
+    #domainText.orange-glow {
+      color: #ffffff;
+      text-shadow: 0 0 20px #fed7aa, 0 0 40px #c2410c;
+    }
+
+    #domainText.hollow-green-glow {
+      color: #ffffff;
+      text-shadow: 0 0 20px #bbf7d0, 0 0 40px #15803d;
     }
 
     .camera-container {
@@ -207,11 +239,16 @@
     const statusText = document.getElementById('status');
 
     let trackingStarted = false;
-    let redTrailPoints = [];    // Trail for 1 finger (red orb)
-    let blueTrailPoints = [];   // Trail for 2 fingers (blue orb)
-    let purpleTrailPoints = []; // Trail for merged big purple orb
-    let blackTrailPoints = [];  // Trail for thumbs up (black/gray orb)
-    let purpleActive = false;   // Tracks whether red & blue have merged
+    let redTrailPoints = [];         // Trail for 1 finger (red orb)
+    let blueTrailPoints = [];        // Trail for 2 fingers (blue orb)
+    let yellowTrailPoints = [];      // Trail for 3 fingers (yellow orb)
+    let purpleTrailPoints = [];      // Trail for Hollow Purple (red + blue)
+    let orangeTrailPoints = [];      // Trail for Hollow Orange (red + yellow)
+    let hollowGreenTrailPoints = []; // Trail for Hollow Green (blue + yellow)
+
+    let purpleActive = false;
+    let orangeActive = false;
+    let hollowGreenActive = false;
     const MAX_TRAIL_LENGTH = 12;
 
     function getDistance(p1, p2) {
@@ -230,6 +267,16 @@
       const fingersClose = tipDistance < handScale * 0.25;
 
       return indexUp && middleUp && ringDown && pinkyDown && fingersClose;
+    }
+
+    // Detects 3 fingers up: index, middle, and ring (pinky curled down)
+    function isThreeFingersUp(landmarks) {
+      const indexUp = landmarks[8].y < landmarks[6].y;
+      const middleUp = landmarks[12].y < landmarks[10].y;
+      const ringUp = landmarks[16].y < landmarks[14].y;
+      const pinkyDown = landmarks[20].y > landmarks[18].y;
+
+      return indexUp && middleUp && ringUp && pinkyDown;
     }
 
     // Detects 2 fingers up and apart (✌️)
@@ -254,19 +301,6 @@
       const pinkyDown = landmarks[20].y > landmarks[18].y;
 
       return indexUp && middleDown && ringDown && pinkyDown;
-    }
-
-    // Detects thumbs up (👍) - thumb pointing up while the other 4 fingers are curled in
-    function isThumbsUp(landmarks) {
-      const handScale = getDistance(landmarks[0], landmarks[9]);
-      const thumbUp = landmarks[4].y < landmarks[3].y && landmarks[3].y < landmarks[2].y;
-      const thumbExtended = getDistance(landmarks[4], landmarks[5]) > handScale * 0.45;
-      const otherFingers = [8, 12, 16, 20];
-      const othersCurled = otherFingers.every(function (tipIndex) {
-        return getDistance(landmarks[tipIndex], landmarks[9]) < handScale * 0.85;
-      });
-
-      return thumbUp && thumbExtended && othersCurled;
     }
 
     function isMiddleFingerUp(landmarks) {
@@ -381,44 +415,6 @@
       }
     }
 
-    // Helper function for the 3-color flashing Black/Dark Gray/Light Gray orb (👍)
-    function drawBlackOrbTrail(trailArray, pos, radius = 42, blur = 35) {
-      if (pos) {
-        trailArray.push(pos);
-        if (trailArray.length > MAX_TRAIL_LENGTH) {
-          trailArray.shift();
-        }
-
-        const colors = [
-          { hex: '#000000', rgb: '0, 0, 0' },       // Black
-          { hex: '#374151', rgb: '55, 65, 81' },   // Dark gray
-          { hex: '#d1d5db', rgb: '209, 213, 219' } // Light gray
-        ];
-        const colorIndex = Math.floor(Date.now() / 100) % colors.length;
-        const activeColor = colors[colorIndex];
-
-        for (let i = 0; i < trailArray.length - 1; i++) {
-          const p = trailArray[i];
-          const ratio = (i + 1) / trailArray.length;
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, (radius - 2) * ratio, 0, Math.PI * 2);
-          ctx.fillStyle = `rgba(${activeColor.rgb}, ${ratio * 0.5})`;
-          ctx.fill();
-        }
-
-        const current = trailArray[trailArray.length - 1];
-        ctx.beginPath();
-        ctx.arc(current.x, current.y, radius, 0, Math.PI * 2);
-        ctx.fillStyle = activeColor.hex;
-        ctx.shadowColor = '#d1d5db';
-        ctx.shadowBlur = blur;
-        ctx.fill();
-        ctx.shadowBlur = 0;
-      } else {
-        trailArray.length = 0;
-      }
-    }
-
     function initHandTracking() {
       if (trackingStarted) return;
 
@@ -463,7 +459,7 @@
           let rainbowTriggered = false;
           let redOrbPos = null;
           let blueOrbPos = null;
-          let blackOrbPos = null;
+          let yellowOrbPos = null;
 
           if (results.multiHandLandmarks) {
             if (results.multiHandLandmarks.length === 2) {
@@ -510,30 +506,35 @@
                   y: topY * canvas.height - 35
                 };
               }
-              if (isThumbsUp(landmarks)) {
-                blackOrbPos = {
-                  x: landmarks[4].x * canvas.width,
-                  y: landmarks[4].y * canvas.height - 45
+              if (isThreeFingersUp(landmarks)) {
+                yellowOrbPos = {
+                  x: landmarks[12].x * canvas.width,
+                  y: landmarks[12].y * canvas.height - 35
                 };
               }
             }
           }
 
-          // Check if the Red and Blue orbs are touching
-          if (redOrbPos && blueOrbPos) {
-            const dist = getDistance(redOrbPos, blueOrbPos);
-            if (dist < 65) {
+          // Check for orb collisions to trigger Hollow combos
+          if (!purpleActive && !orangeActive && !hollowGreenActive) {
+            if (redOrbPos && blueOrbPos && getDistance(redOrbPos, blueOrbPos) < 65) {
               purpleActive = true;
+            } else if (redOrbPos && yellowOrbPos && getDistance(redOrbPos, yellowOrbPos) < 65) {
+              orangeActive = true;
+            } else if (blueOrbPos && yellowOrbPos && getDistance(blueOrbPos, yellowOrbPos) < 65) {
+              hollowGreenActive = true;
             }
           }
 
           let purpleTriggered = false;
+          let orangeTriggered = false;
+          let hollowGreenTriggered = false;
 
-          // Keep Purple active as long as the red-orb hand is still pointing up (👆)
           if (purpleActive && redOrbPos) {
             purpleTriggered = true;
             redTrailPoints.length = 0;
             blueTrailPoints.length = 0;
+            yellowTrailPoints.length = 0;
 
             drawOrbTrail(
               purpleTrailPoints,
@@ -545,24 +546,85 @@
               42,
               35
             );
+          } else if (orangeActive && redOrbPos) {
+            orangeTriggered = true;
+            redTrailPoints.length = 0;
+            blueTrailPoints.length = 0;
+            yellowTrailPoints.length = 0;
+
+            drawOrbTrail(
+              orangeTrailPoints,
+              redOrbPos,
+              '#f97316',
+              '#fed7aa',
+              '249, 115, 22',
+              '254, 215, 170',
+              42,
+              35
+            );
+          } else if (hollowGreenActive && blueOrbPos) {
+            hollowGreenTriggered = true;
+            redTrailPoints.length = 0;
+            blueTrailPoints.length = 0;
+            yellowTrailPoints.length = 0;
+
+            drawOrbTrail(
+              hollowGreenTrailPoints,
+              blueOrbPos,
+              '#22c55e',
+              '#bbf7d0',
+              '34, 197, 94',
+              '187, 247, 208',
+              42,
+              35
+            );
           } else {
             purpleActive = false;
+            orangeActive = false;
+            hollowGreenActive = false;
             purpleTrailPoints.length = 0;
+            orangeTrailPoints.length = 0;
+            hollowGreenTrailPoints.length = 0;
 
             drawOrbTrail(redTrailPoints, redOrbPos, '#ef4444', '#fca5a5', '239, 68, 68', '252, 165, 165', 20, 20);
             drawOrbTrail(blueTrailPoints, blueOrbPos, '#3b82f6', '#93c5fd', '59, 130, 246', '147, 197, 253', 20, 20);
+            drawOrbTrail(yellowTrailPoints, yellowOrbPos, '#eab308', '#fef08a', '234, 179, 8', '254, 240, 138', 20, 20);
           }
 
-          // Draw Big Black/Gray Orb (thumbs up 👍)
-          drawBlackOrbTrail(blackTrailPoints, blackOrbPos, 42, 35);
-
-          document.body.classList.remove('domain-blue', 'domain-red', 'domain-green', 'domain-mahoraga', 'domain-rainbow', 'domain-purple');
-          domainText.classList.remove('red-glow', 'green-glow', 'mahoraga-glow', 'rainbow-glow', 'purple-glow');
+          document.body.classList.remove(
+            'domain-blue',
+            'domain-red',
+            'domain-green',
+            'domain-mahoraga',
+            'domain-rainbow',
+            'domain-purple',
+            'domain-orange',
+            'domain-hollow-green'
+          );
+          domainText.classList.remove(
+            'red-glow',
+            'green-glow',
+            'mahoraga-glow',
+            'rainbow-glow',
+            'purple-glow',
+            'orange-glow',
+            'hollow-green-glow'
+          );
 
           if (purpleTriggered) {
             document.body.classList.add('domain-purple');
             domainText.classList.add('purple-glow');
             domainText.textContent = 'HOLLOW PURPLE';
+            domainText.style.display = 'block';
+          } else if (orangeTriggered) {
+            document.body.classList.add('domain-orange');
+            domainText.classList.add('orange-glow');
+            domainText.textContent = 'HOLLOW ORANGE';
+            domainText.style.display = 'block';
+          } else if (hollowGreenTriggered) {
+            document.body.classList.add('domain-hollow-green');
+            domainText.classList.add('hollow-green-glow');
+            domainText.textContent = 'HOLLOW GREEN';
             domainText.style.display = 'block';
           } else if (mahoragaTriggered) {
             document.body.classList.add('domain-mahoraga');
